@@ -36,7 +36,7 @@ const go = h => { location.hash = h; };
 /* ---------- PDF ---------- */
 async function logoData() {
   if (logoData.c) return logoData.c;
-  const img = new Image(); img.src = "assets/logo.png"; await img.decode();
+  const img = new Image(); img.src = "logo.png"; await img.decode();
   const c = document.createElement("canvas"); c.width = 300; c.height = Math.round(300 * img.height / img.width);
   c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); return (logoData.c = c.toDataURL("image/png"));
 }
@@ -97,7 +97,7 @@ function nav() {
     + (u ? `<button id="logout">Logout</button>` : `<a href="#/login">Login</a><a class="gold" href="#/register">Register</a><a href="#/admin-login">Admin</a>`);
 }
 function shell(inner) {
-  app.innerHTML = `<header class="top"><div class="in"><a class="brand" href="#/"><img src="assets/logo.png" alt="${NAME} logo"><span>${NAME}</span></a><nav>${nav()}</nav></div></header>
+  app.innerHTML = `<header class="top"><div class="in"><a class="brand" href="#/"><img src="logo.png" alt="${NAME} logo"><span>${NAME}</span></a><nav>${nav()}</nav></div></header>
   <main>${inner}</main><footer><b>${NAME}</b><br>Manage · Connect · Serve<br>© ${new Date().getFullYear()} ${NAME}. All rights reserved.</footer>`;
   bindLogout(); window.scrollTo(0, 0);
 }
@@ -110,7 +110,7 @@ function adminShell(title, inner, cur) {
   if (["superadmin", "chairman", "treasurer"].includes(role)) side += link("reports", "📄 Financial Reports", "reports");
   for (const g in groups) side += `<h4>${g}</h4>` + groups[g].map(m => link(m.k, m.t, m.k)).join("");
   if (role === "superadmin") side += `<h4>System</h4>` + link("admins", "🔐 Admin Accounts", "admins");
-  app.innerHTML = `<div class="adm"><aside class="side" id="side"><a class="brand" href="#/admin"><img src="assets/logo.png" alt="logo" style="width:40px;height:40px;border-radius:50%;background:#fff"><span>${NAME}</span></a>${side}
+  app.innerHTML = `<div class="adm"><aside class="side" id="side"><a class="brand" href="#/admin"><img src="logo.png" alt="logo" style="width:40px;height:40px;border-radius:50%;background:#fff"><span>${NAME}</span></a>${side}
     <h4>${esc(state.admin.name)} · ${ROLES[role]}</h4><a href="#/">🌐 Public site</a><a href="#" id="logout">🚪 Logout</a></aside>
     <div class="am"><div class="tb"><button class="btn sm" id="burger">☰</button><h2>${title}</h2><span class="tag">${ROLES[role]}</span></div><main>${inner}</main></div></div>`;
   bindLogout(); $("#burger").onclick = () => $("#side").classList.toggle("open"); $("#side").onclick = e => { if (e.target.closest("a")) $("#side").classList.remove("open"); };
@@ -136,7 +136,7 @@ function finHTML(s) {
 
 /* ---------- public pages ---------- */
 function landing() {
-  shell(`<section class="hero"><img src="assets/logo.png" alt="${NAME}"><h1>${NAME}</h1><p>Prayer times, announcements, events, Ramadan timetable and transparent mosque finances — all in one place.</p>
+  shell(`<section class="hero"><img src="logo.png" alt="${NAME}"><h1>${NAME}</h1><p>Prayer times, announcements, events, Ramadan timetable and transparent mosque finances — all in one place.</p>
    ${state.user ? `<a class="btn gold" href="#/dashboard">Open My Dashboard</a>` : `<a class="btn gold" href="#/register">Join as Member</a> <a class="btn ghost" href="#/login">Login</a>`}</section>
    <div class="grid"><div class="card"><h3>🕌 Prayer Times</h3><div id="pr"></div></div><div class="card"><h3>📢 Announcements</h3><div id="an"></div></div></div>
    <div class="grid" style="margin-top:14px"><div class="card"><h3>📅 Upcoming Events</h3><div id="ev"></div></div><div class="card"><h3>🕊️ Janazah</h3><div id="jz"><p class="muted">No Janazah announcements.</p></div></div></div>
@@ -150,7 +150,7 @@ function landing() {
 function authPage(kind) {
   const reg = kind === "register", adm = kind === "admin", setup = kind === "setup";
   const title = reg ? "Create Account" : adm ? "Admin Login" : setup ? "First-time Setup: Super Admin" : "Member Login";
-  shell(`<form class="card" id="af" novalidate><center><img src="assets/logo.png" width="90" alt="logo"><h2>${NAME}</h2><h3 style="border:0">${title}</h3></center>
+  shell(`<form class="card" id="af" novalidate><center><img src="logo.png" width="90" alt="logo"><h2>${NAME}</h2><h3 style="border:0">${title}</h3></center>
     ${reg || setup ? `<label class="fld"><span>Full name</span><input id="name" required></label>` : ""}
     <label class="fld"><span>Mobile number</span><input id="mobile" type="tel" inputmode="numeric" placeholder="e.g. 9XXXXXXXXX" required></label>
     ${reg ? `<label class="fld"><span>Address</span><input id="address" required></label>` : ""}

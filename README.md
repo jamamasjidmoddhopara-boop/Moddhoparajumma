@@ -57,6 +57,8 @@ Firebase Console → Authentication → Settings → **Authorized domains** → 
 ## Structure
 ```
 index.html  manifest.json  firebase.json  .firebaserc  firestore.rules
-css/style.css   assets/logo.png
+
 js/firebase.js (config) · js/modules.js (roles + module definitions) · js/app.js (app logic)
 ```
+
+> NOTE: This is the FLAT version. All files sit in one folder (no sub-folders), so it can be uploaded from a phone. Upload every file in this folder to the repository root.
