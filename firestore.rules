@@ -1,0 +1,78 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{d}/documents {
+    function signed() { return request.auth != null; }
+    function isAdmin() { return signed() && exists(/databases/$(d)/documents/admins/$(request.auth.uid)); }
+    function role() { return get(/databases/$(d)/documents/admins/$(request.auth.uid)).data.role; }
+    function has(r) { return isAdmin() && role() in r; }
+
+    // ---- Admin accounts (created only by Super Admin; first one via one-time setup) ----
+    match /admins/{uid} {
+      allow read: if signed() && (request.auth.uid == uid || isAdmin());
+      allow create: if has(['superadmin'])
+        || (signed() && request.auth.uid == uid && request.resource.data.role == 'superadmin'
+            && !exists(/databases/$(d)/documents/meta/setup));
+      allow update, delete: if has(['superadmin']);
+    }
+    match /meta/{x} {
+      allow read: if true;
+      allow create: if signed() && x == 'setup'
+        && !exists(/databases/$(d)/documents/meta/setup)
+        && getAfter(/databases/$(d)/documents/admins/$(request.auth.uid)).data.role == 'superadmin';
+    }
+
+    // ---- Public members ----
+    match /users/{uid} {
+      allow read: if signed() && (request.auth.uid == uid || isAdmin());
+      allow create: if signed() && request.auth.uid == uid && request.resource.data.active == true
+        && request.resource.data.keys().hasOnly(['name','mobile','address','active','createdAt']);
+      allow update: if (signed() && request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','address']))
+        || has(['superadmin','chairman','secretary']);
+    }
+
+    // ---- Finance (private records; public sees only aggregate totals in stats/finance) ----
+    match /donations/{id} {
+      allow read, delete: if has(['superadmin','chairman','treasurer']);
+      allow create: if has(['superadmin','chairman','treasurer'])
+        && request.resource.data.amount is number && request.resource.data.amount > 0;
+    }
+    match /expenses/{id} {
+      allow read, delete: if has(['superadmin','chairman','treasurer']);
+      allow create: if has(['superadmin','chairman','treasurer'])
+        && request.resource.data.amount is number && request.resource.data.amount > 0;
+    }
+    match /stats/{x} {
+      allow read: if true;
+      allow write: if has(['superadmin','chairman','treasurer']);
+    }
+
+    // ---- Public-readable content ----
+    match /announcements/{id} {
+      allow read: if true;
+      allow write: if has(['superadmin','chairman','secretary']);
+    }
+    match /{col}/{id} {
+      allow read: if col in ['events','prayers','ramadan','janazah'];
+      allow write: if (col in ['events','prayers','ramadan'] && has(['superadmin','chairman','imam']))
+                   || (col == 'janazah' && has(['superadmin','chairman','secretary','imam']));
+    }
+
+    // ---- Private admin-only collections ----
+    match /{col}/{id} {
+      allow read, write: if (col in ['students','teachers','classes','attendance','results','nikah']
+                              && has(['superadmin','chairman','secretary','imam']))
+                         || (col in ['staff','staffAttendance']
+                              && has(['superadmin','chairman','treasurer','secretary']));
+    }
+
+    // ---- Contact messages & maintenance requests ----
+    match /{col}/{id} {
+      allow create: if col in ['messages','requests'] && signed()
+        && request.resource.data.uid == request.auth.uid;
+      allow read: if col in ['messages','requests']
+        && (has(['superadmin','chairman','secretary']) || (signed() && resource.data.uid == request.auth.uid));
+      allow update, delete: if col in ['messages','requests'] && has(['superadmin','chairman','secretary']);
+    }
+  }
+}
