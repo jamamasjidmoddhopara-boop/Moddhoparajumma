@@ -29,6 +29,7 @@ service cloud.firestore {
       allow update: if (signed() && request.auth.uid == uid
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','address']))
         || has(['superadmin','chairman','secretary']);
+      allow delete: if has(['superadmin','chairman','secretary']);
     }
 
     // ---- Finance (private records; public sees only aggregate totals in stats/finance) ----

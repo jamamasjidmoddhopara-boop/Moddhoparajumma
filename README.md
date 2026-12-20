@@ -62,3 +62,8 @@ js/firebase.js (config) · js/modules.js (roles + module definitions) · js/app.
 ```
 
 > NOTE: This is the FLAT version. All files sit in one folder (no sub-folders), so it can be uploaded from a phone. Upload every file in this folder to the repository root.
+
+## Members: add, reset, remove
+- Admin Panel → Members → **+ Add member** creates a login (mobile + temporary password) for someone without a smartphone.
+- Forgotten member password: Firebase Console → Authentication → Users → delete that login, delete the old member record in Members, then **+ Add member** again with a new temporary password. (Setting another person's password directly needs Cloud Functions, which requires the paid Blaze plan.)
+- Every admin can change their own password under **My Password**.

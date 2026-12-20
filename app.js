@@ -106,7 +106,7 @@ function adminShell(title, inner, cur) {
   const role = state.admin.role, groups = {};
   MODULES.filter(m => m.roles.includes(role)).forEach(m => (groups[m.g] ||= []).push(m));
   const link = (h, t, k) => `<a href="#/admin/${h}" class="${cur === k ? "on" : ""}">${t}</a>`;
-  let side = link("", "📊 Dashboard", "") + link("prayers", "🕌 Prayer Schedule", "prayers");
+  let side = link("", "📊 Dashboard", "") + link("prayers", "🕌 Prayer Schedule", "prayers") + link("password", "🔑 My Password", "password");
   if (["superadmin", "chairman", "treasurer"].includes(role)) side += link("reports", "📄 Financial Reports", "reports");
   for (const g in groups) side += `<h4>${g}</h4>` + groups[g].map(m => link(m.k, m.t, m.k)).join("");
   if (role === "superadmin") side += `<h4>System</h4>` + link("admins", "🔐 Admin Accounts", "admins");
@@ -292,11 +292,11 @@ function noAccess() { adminShell("Access denied", `<div class="card"><p>Your rol
 function modulePage(m) {
   if (!m.roles.includes(state.admin.role)) return noAccess();
   const cols = m.fields.slice(0, 6); let rows = [];
-  adminShell(m.t, `<div class="bar"><input id="q" placeholder="Search…"><button class="btn ghost" id="pdf">⬇ PDF report</button>${m.noAdd ? "" : `<button class="btn" id="add">+ Add new</button>`}</div><div class="card tw"><table id="tb"></table></div>`, m.k);
+  adminShell(m.t, `<div class="bar"><input id="q" placeholder="Search…"><button class="btn ghost" id="pdf">⬇ PDF report</button>${(m.noAdd && m.k !== "users") ? "" : `<button class="btn" id="add">+ Add ${m.k === "users" ? "member" : "new"}</button>`}</div><div class="card tw"><table id="tb"></table></div>`, m.k);
   const draw = () => { const q = $("#q").value.toLowerCase(), list = rows.filter(r => !q || m.fields.map(f => r[f.n]).join(" ").toLowerCase().includes(q));
     $("#tb").innerHTML = `<tr>${cols.map(c => `<th>${c.l}</th>`).join("")}<th></th></tr>` + (list.map(r => `<tr>${cols.map(c => `<td>${esc(show(c, r[c.n], r, m))}</td>`).join("")}<td style="white-space:nowrap">`
       + (m.receipt ? `<button class="btn sm gold" data-a="rc" data-id="${r.id}">Receipt</button> ` : "") + (m.noEdit ? "" : `<button class="btn sm" data-a="ed" data-id="${r.id}">Edit</button> `)
-      + (m.k === "users" ? "" : `<button class="btn sm danger" data-a="del" data-id="${r.id}">Delete</button>`) + `</td></tr>`).join("") || `<tr><td colspan="${cols.length + 1}" class="center muted">No records found.</td></tr>`); };
+      + `<button class="btn sm danger" data-a="del" data-id="${r.id}">Delete</button>` + `</td></tr>`).join("") || `<tr><td colspan="${cols.length + 1}" class="center muted">No records found.</td></tr>`); };
   watch(query(collection(db, m.k), orderBy("createdAt", "desc")), l => { rows = l; draw(); });
   $("#q").oninput = draw;
   $("#pdf").onclick = async () => { try { await modulePDF(m, rows); } catch (e) { toast(e.message, 1); } };
@@ -308,11 +308,11 @@ function modulePage(m) {
     else await addDoc(collection(db, m.k), { ...data, createdAt: serverTimestamp(), by: state.user.uid });
     toast("Saved successfully.");
   };
-  if ($("#add")) $("#add").onclick = () => modal("Add — " + m.t, m.fields, {}, d => save(d));
+  if ($("#add")) $("#add").onclick = () => m.k === "users" ? addMember() : modal("Add — " + m.t, m.fields, {}, d => save(d));
   $("#tb").onclick = async e => { const b = e.target.closest("[data-a]"); if (!b) return; const r = rows.find(x => x.id === b.dataset.id); if (!r) return;
     if (b.dataset.a === "rc") return receiptPDF(r).catch(x => toast(x.message, 1));
     if (b.dataset.a === "ed") return modal("Edit — " + m.t, m.fields, r, d => save(d, r.id));
-    if (b.dataset.a === "del" && confirm("Delete this record permanently?")) { try {
+    if (b.dataset.a === "del" && confirm(m.k === "users" ? "Delete this member record? Their login stays until you also remove it in Firebase Authentication → Users." : "Delete this record permanently?")) { try {
       if (m.fin) { const bt = writeBatch(db); bt.delete(doc(db, m.k, r.id)); finOps(bt, m, r, -1); await bt.commit(); } else await deleteDoc(doc(db, m.k, r.id)); toast("Deleted."); } catch (x) { toast(authErr(x), 1); } } };
 }
 
@@ -351,6 +351,26 @@ function adminsPage() {
       await FB.signOut(sa); toast("Administrator created."); $("#nf").reset(); } catch (x) { toast(authErr(x), 1); } finally { await FB.deleteApp(sec); } };
 }
 
+/* ---------- admin: add member / my password ---------- */
+function addMember() {
+  const fields = [{ n: "name", l: "Full name", t: "text", r: 1 }, { n: "mobile", l: "Mobile number", t: "tel", r: 1 }, { n: "address", l: "Address", t: "text", r: 1 }, { n: "pw", l: "Temporary password (min 6)", t: "text", r: 1 }];
+  modal("Add member", fields, {}, async d => {
+    if (!okMobile(d.mobile)) throw new Error("Enter a valid mobile number (10-15 digits).");
+    if (d.pw.length < 6) throw new Error("Password must be at least 6 characters.");
+    const sec = FB.initializeApp(FB.firebaseConfig, "m" + Date.now());
+    try {
+      const sa = FB.getAuth(sec), c = await FB.createUserWithEmailAndPassword(sa, mail(d.mobile), d.pw);
+      await setDoc(doc(FB.getFirestore(sec), "users", c.user.uid), { name: d.name, mobile: d.mobile.replace(/\D/g, ""), address: d.address, active: true, createdAt: serverTimestamp() });
+      await FB.signOut(sa); toast("Member added. Give them the mobile number and temporary password; they can change it in Profile.");
+    } finally { await FB.deleteApp(sec); }
+  });
+}
+function passwordPage() {
+  adminShell("My Password", `<form class="card" id="pw" style="max-width:480px;margin:0"><h3>Change my password</h3><label class="fld"><span>Current password</span><input id="o" type="password" required></label>
+    <label class="fld"><span>New password (min 6)</span><input id="np" type="password" minlength="6" required></label><button class="btn">Change password</button></form>`, "password");
+  $("#pw").onsubmit = async e => { e.preventDefault(); try { await FB.reauthenticateWithCredential(state.user, FB.EmailAuthProvider.credential(state.user.email, $("#o").value)); await FB.updatePassword(state.user, $("#np").value); toast("Password changed."); $("#pw").reset(); } catch (x) { toast(authErr(x), 1); } };
+}
+
 /* ---------- router ---------- */
 function route() {
   clearWatch(); document.querySelectorAll(".modal").forEach(m => m.remove());
@@ -363,7 +383,7 @@ function route() {
     if (p === "dashboard") return !u ? go("#/login") : !state.profile ? go(state.admin ? "#/admin" : "#/login") : dashboard();
     if (p === "admin") {
       if (!state.admin) return go("#/admin-login");
-      if (s === "") return adminHome(); if (s === "prayers") return prayersPage(); if (s === "reports") return reportsPage(); if (s === "admins") return adminsPage();
+      if (s === "") return adminHome(); if (s === "prayers") return prayersPage(); if (s === "password") return passwordPage(); if (s === "reports") return reportsPage(); if (s === "admins") return adminsPage();
       const m = MODULES.find(x => x.k === s); return m ? modulePage(m) : adminHome();
     }
     landing();
