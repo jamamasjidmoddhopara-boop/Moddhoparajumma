@@ -6,6 +6,7 @@ h1,h2,h3{margin:.2em 0}a{color:var(--em2)}
 #splash{position:fixed;inset:0;background:linear-gradient(160deg,var(--emd),var(--em));color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:99;text-align:center;transition:opacity .5s;padding:20px}
 #splash img{width:170px;max-width:55vw;border-radius:50%;background:#fff;padding:6px;border:4px solid var(--gold)}
 #splash h1{color:var(--gold2);letter-spacing:2px;font-size:clamp(1.3rem,5vw,2rem)}
+#splash .by{margin:2px 0 0;color:#e3f4eb;font-size:clamp(.9rem,3.6vw,1.1rem);letter-spacing:1.5px;opacity:0;animation:byin .9s .5s forwards}#splash .by b{color:var(--gold2);letter-spacing:3px}@keyframes byin{to{opacity:1}}
 #splash.hide{opacity:0;pointer-events:none}
 .loader{width:34px;height:34px;border:4px solid #ffffff44;border-top-color:var(--gold2);border-radius:50%;animation:sp 1s linear infinite;margin-top:14px}@keyframes sp{to{transform:rotate(360deg)}}
 .top{background:linear-gradient(90deg,var(--emd),var(--em));color:#fff;border-bottom:3px solid var(--gold);position:sticky;top:0;z-index:20}

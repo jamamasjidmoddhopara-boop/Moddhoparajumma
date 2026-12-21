@@ -389,7 +389,7 @@ function route() {
     landing();
   } catch (e) { console.error(e); toast(e.message, 1); }
 }
-const splashDone = new Promise(r => setTimeout(r, 1800));
+const splashDone = new Promise(r => setTimeout(r, 2600));
 window.addEventListener("hashchange", route);
 FB.onAuthStateChanged(auth, async u => {
   if (state.busy) return;
