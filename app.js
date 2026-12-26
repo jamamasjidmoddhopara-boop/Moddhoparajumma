@@ -88,7 +88,12 @@ function pdfTable(p, W, cols, rows, y) {
 async function receiptPDF(r) {
   const { p, W } = await pdfBase("Donation Receipt");
   const rows = [["Receipt No.", r.receipt || r.id], ["Date", fmtD(r.date)], ["Donor", r.anonymous ? "Anonymous" : r.donor], ["Donation type", r.type], ["Amount", moneyP(r.amount)], ["Note", r.note || "-"]];
-  let y = 55; rows.forEach(([a, b]) => { p.setFont("helvetica", "bold"); p.setFontSize(12); p.text(a + ":", 25, y); p.setFont("helvetica", "normal"); p.text(String(b), 70, y); p.setDrawColor(219, 231, 224); p.line(22, y + 3, W - 22, y + 3); y += 13; });
+  const g = document.createElement("canvas").getContext("2d"); g.font = "48px sans-serif";
+  const wrap = s => { const out = []; let line = "";
+    for (const ch of String(s).split(/(\s+)/)) { if (line.trim() && g.measureText(line + ch).width * 12 * 0.3528 / 48 > W - 92) { out.push(line.trim()); line = ""; } line += ch; }
+    return [...out, line.trim()]; };
+  let y = 55; rows.forEach(([a, b]) => { p.setFont("helvetica", "bold"); p.setFontSize(12); p.text(a + ":", 25, y); p.setFont("helvetica", "normal");
+    wrap(b).forEach((l, i) => { if (i) y += 7; p.text(l, 70, y); }); p.setDrawColor(219, 231, 224); p.line(22, y + 3, W - 22, y + 3); y += 13; });
   p.setFont("helvetica", "italic"); p.setFontSize(11); p.setTextColor(6, 95, 70);
   p.text("May Allah accept your donation and reward you abundantly. Jazakallahu Khairan.", W / 2, y + 10, { align: "center" });
   p.setTextColor(20); p.setFont("helvetica", "normal"); p.text("Authorised signature: ______________________", W - 25, y + 40, { align: "right" });
