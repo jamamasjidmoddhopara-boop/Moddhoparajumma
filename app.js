@@ -8,7 +8,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const app = $("#app");
 const state = { user: null, profile: null, admin: null, busy: false };
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => new Date().toLocaleDateString("en-CA"); // local date
 const money = n => CUR + " " + Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
 const moneyP = n => CUR_PDF + " " + Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
 const fmtT = t => { if (!t) return "—"; const [h, m] = t.split(":"); return ((h % 12) || 12) + ":" + m + (h < 12 ? " AM" : " PM"); };
@@ -34,6 +34,22 @@ const watchDoc = (r, cb) => unsubs.push(onSnapshot(r, s => cb(s.exists() ? s.dat
 const go = h => { location.hash = h; };
 
 /* ---------- PDF ---------- */
+// Bengali, Arabic and ₹: let the browser draw the text, then place it in the PDF as an image.
+function unicodeText(p) {
+  const plainText = p.text.bind(p);
+  p.text = (s, x, y, o) => {
+    s = String(s);
+    if (!/[^\u0000-\u00ff]/.test(s)) return plainText(s, x, y, o);
+    const size = p.getFontSize(), px = size * 4, k = size * 0.3528 / px;
+    const c = document.createElement("canvas"), g = c.getContext("2d");
+    const font = `${p.getFont().fontStyle.includes("bold") ? "bold " : ""}${px}px sans-serif`;
+    g.font = font; c.width = Math.ceil(g.measureText(s).width) + 4; c.height = Math.ceil(px * 1.6);
+    g.font = font; g.fillStyle = p.getTextColor(); g.fillText(s, 0, px * 1.15);
+    const w = c.width * k, left = o?.align === "center" ? x - w / 2 : o?.align === "right" ? x - w : x;
+    p.addImage(c.toDataURL("image/png"), "PNG", left, y - px * 1.15 * k, w, c.height * k);
+    return p;
+  };
+}
 async function logoData() {
   if (logoData.c) return logoData.c;
   const img = new Image(); img.src = "logo.png"; await img.decode();
@@ -43,6 +59,7 @@ async function logoData() {
 async function pdfBase(title, landscape) {
   if (!window.jspdf) throw new Error("PDF library not loaded. Check your internet connection.");
   const p = new window.jspdf.jsPDF({ orientation: landscape ? "l" : "p", unit: "mm", format: "a4" });
+  unicodeText(p);
   const W = p.internal.pageSize.getWidth();
   p.setFillColor(6, 95, 70); p.rect(0, 0, W, 32, "F"); p.setFillColor(201, 162, 39); p.rect(0, 32, W, 1.5, "F");
   p.addImage(await logoData(), "PNG", 8, 4, 24, 24);
@@ -107,7 +124,7 @@ function adminShell(title, inner, cur) {
   MODULES.filter(m => m.roles.includes(role)).forEach(m => (groups[m.g] ||= []).push(m));
   const link = (h, t, k) => `<a href="#/admin/${h}" class="${cur === k ? "on" : ""}">${t}</a>`;
   let side = link("", "📊 Dashboard", "") + link("prayers", "🕌 Prayer Schedule", "prayers") + link("password", "🔑 My Password", "password");
-  if (["superadmin", "chairman", "treasurer"].includes(role)) side += link("reports", "📄 Financial Reports", "reports");
+  if (["superadmin", "chairman", "treasurer"].includes(role)) side += link("reports", "📄 Financial Reports", "reports") + link("chanda", "💰 Monthly Chanda", "chanda");
   for (const g in groups) side += `<h4>${g}</h4>` + groups[g].map(m => link(m.k, m.t, m.k)).join("");
   if (role === "superadmin") side += `<h4>System</h4>` + link("admins", "🔐 Admin Accounts", "admins");
   app.innerHTML = `<div class="adm"><aside class="side" id="side"><a class="brand" href="#/admin"><img src="logo.png" alt="logo" style="width:40px;height:40px;border-radius:50%;background:#fff"><span>${NAME}</span></a>${side}
@@ -140,7 +157,8 @@ function landing() {
    ${state.user ? `<a class="btn gold" href="#/dashboard">Open My Dashboard</a>` : `<a class="btn gold" href="#/register">Join as Member</a> <a class="btn ghost" href="#/login">Login</a>`}</section>
    <div class="grid"><div class="card"><h3>🕌 Prayer Times</h3><div id="pr"></div></div><div class="card"><h3>📢 Announcements</h3><div id="an"></div></div></div>
    <div class="grid" style="margin-top:14px"><div class="card"><h3>📅 Upcoming Events</h3><div id="ev"></div></div><div class="card"><h3>🕊️ Janazah</h3><div id="jz"><p class="muted">No Janazah announcements.</p></div></div></div>
-   <h2 style="margin-top:20px">Financial Transparency</h2><div id="fi"></div>`);
+   <h2 style="margin-top:20px">Financial Transparency</h2><div id="fi"></div><div id="chp"></div>`);
+  chandaPublic($("#chp"));
   watchDoc(doc(db, "prayers", "schedule"), d => $("#pr").innerHTML = prayerHTML(d));
   watch(query(collection(db, "announcements"), orderBy("createdAt", "desc"), limit(10)), l => $("#an").innerHTML = noticeHTML(l));
   watch(query(collection(db, "events"), orderBy("date")), l => $("#ev").innerHTML = eventsHTML(l));
@@ -193,10 +211,10 @@ function authPage(kind) {
 }
 function dashboard() {
   const p = state.profile;
-  const tabs = [["home", "Home"], ["prayer", "Prayer Times"], ["notices", "Announcements"], ["events", "Events"], ["ramadan", "Ramadan"], ["finance", "Finance"], ["contact", "Contact"], ["request", "Maintenance"], ["profile", "Profile"]];
+  const tabs = [["home", "Home"], ["prayer", "Prayer Times"], ["notices", "Announcements"], ["events", "Events"], ["ramadan", "Ramadan"], ["finance", "Finance"], ["chanda", "Monthly Chanda"], ["contact", "Contact"], ["request", "Maintenance"], ["profile", "Profile"]];
   shell(`<h2>Assalamu Alaikum, ${esc(p.name)}</h2><div class="tabs">${tabs.map(([k, l]) => `<button data-t="${k}">${l}</button>`).join("")}</div><div id="tab"></div>`);
   const open = k => {
-    clearWatch(); document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === k));
+    clearWatch(); $("#tab").onclick = null; document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === k));
     const t = $("#tab"), card = (h, id) => t.innerHTML = `<div class="card"><h3>${h}</h3><div id="${id}"></div></div>`;
     if (k === "home") { t.innerHTML = `<div class="grid"><div class="card"><h3>🕌 Today's Prayers</h3><div id="a"></div></div><div class="card"><h3>📢 Latest Notices</h3><div id="b"></div></div><div class="card"><h3>📅 Upcoming Events</h3><div id="c"></div></div></div><div id="d"></div>`;
       watchDoc(doc(db, "prayers", "schedule"), d => $("#a").innerHTML = prayerHTML(d)); watch(query(collection(db, "announcements"), orderBy("createdAt", "desc"), limit(5)), l => $("#b").innerHTML = noticeHTML(l));
@@ -205,6 +223,7 @@ function dashboard() {
     if (k === "notices") { card("Announcements", "x"); watch(query(collection(db, "announcements"), orderBy("createdAt", "desc")), l => $("#x").innerHTML = noticeHTML(l)); }
     if (k === "events") { card("Islamic Events", "x"); watch(query(collection(db, "events"), orderBy("date")), l => $("#x").innerHTML = eventsHTML(l)); }
     if (k === "ramadan") { card("Ramadan, Sehri, Iftar & Taraweeh", "x"); watch(collection(db, "ramadan"), l => $("#x").innerHTML = ramadanHTML(l)); }
+    if (k === "chanda") chandaMine();
     if (k === "finance") { t.innerHTML = `<div id="x"></div>`; watchDoc(doc(db, "stats", "finance"), s => $("#x").innerHTML = finHTML(s)); }
     if (k === "contact" || k === "request") {
       const c = k === "contact";
@@ -383,7 +402,7 @@ function route() {
     if (p === "dashboard") return !u ? go("#/login") : !state.profile ? go(state.admin ? "#/admin" : "#/login") : dashboard();
     if (p === "admin") {
       if (!state.admin) return go("#/admin-login");
-      if (s === "") return adminHome(); if (s === "prayers") return prayersPage(); if (s === "password") return passwordPage(); if (s === "reports") return reportsPage(); if (s === "admins") return adminsPage();
+      if (s === "") return adminHome(); if (s === "prayers") return prayersPage(); if (s === "password") return passwordPage(); if (s === "reports") return reportsPage(); if (s === "admins") return adminsPage(); if (s === "chanda") return chandaPage();
       const m = MODULES.find(x => x.k === s); return m ? modulePage(m) : adminHome();
     }
     landing();
@@ -396,3 +415,45 @@ FB.onAuthStateChanged(auth, async u => {
   await hydrate(u); if (state.deact) toast("This account has been deactivated. Please contact the committee.", 1);
   route(); await splashDone; $("#splash").classList.add("hide"); setTimeout(() => $("#splash").remove(), 600);
 });
+
+/* ---------- monthly chanda ---------- */
+const tbl = (h, rows) => `<div class="tw"><table><tr>${h.map(x => `<th>${x}</th>`).join("")}</tr>${rows.map(r => `<tr>${r.map(x => `<td>${x}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${h.length}" class="muted">No records found.</td></tr>`}</table></div>`;
+const byMonth = l => l.sort((a, b) => b.month.localeCompare(a.month));
+const owed = r => Math.max(0, r.due - r.paid);
+function chandaPublic(el) {
+  el.innerHTML = `<div class="card" style="margin-top:14px"><h3>Monthly Chanda</h3><div id="cht"></div><div id="chl"></div></div>`;
+  watchDoc(doc(db, "stats", "chanda"), s => $("#cht").innerHTML = `<p><span>Collected</span>: <b>${money(s.collected)}</b> · <span>Total due</span>: <b>${money(s.outstanding)}</b></p>`);
+  watch(collection(db, "chandaPublic"), l => $("#chl").innerHTML = tbl(["Month", "Name", "Paid"], byMonth(l).map(r => [r.month, esc(r.name), money(r.paid)])));
+}
+function chandaMine() {
+  watch(query(collection(db, "chanda"), where("uid", "==", state.user.uid)), l => {
+    $("#tab").innerHTML = `<div class="card"><h3>My Chanda</h3><p><span>Total due</span>: <b>${money(l.reduce((n, r) => n + owed(r), 0))}</b></p>${tbl(["Month", "Amount", "Paid", "Due", ""], byMonth(l).map(r => [r.month, money(r.due), money(r.paid), money(owed(r)), r.paid ? `<button class="btn sm gold" data-id="${r.id}">Receipt</button>` : ""]))}</div>`;
+    $("#tab").onclick = e => { const r = l.find(x => x.id === e.target.dataset.id); if (r) chandaReceipt(r).catch(x => toast(x.message, 1)); };
+  });
+}
+const chandaReceipt = r => receiptPDF({ id: r.id, receipt: "CH-" + r.month + "-" + r.uid.slice(0, 5), date: r.date, donor: r.name, type: "Monthly Chanda " + r.month, amount: r.paid });
+async function saveChanda(m, month, due, pay, hide) {
+  const id = m.id + "_" + month, ref = doc(db, "chanda", id);
+  await FB.runTransaction(db, async t => {
+    const s = await t.get(ref), old = s.exists() ? s.data() : { due: 0, paid: 0 };
+    const r = { uid: m.id, name: m.name, month, due: due ?? old.due, paid: old.paid + pay, date: today() };
+    if (r.paid < 0 || r.due < 0) throw new Error("Amount cannot be negative.");
+    t.set(ref, r);
+    if (r.paid > 0) t.set(doc(db, "chandaPublic", id), { name: hide ? "Anonymous" : m.name, month, paid: r.paid }); else t.delete(doc(db, "chandaPublic", id));
+    t.set(doc(db, "stats", "chanda"), { collected: increment(pay), outstanding: increment(owed(r) - owed(old)) }, { merge: true });
+  });
+}
+async function chandaPage() {
+  if (!["superadmin", "chairman", "treasurer"].includes(state.admin.role)) return noAccess();
+  const members = (await getDocs(collection(db, "users"))).docs.map(d => ({ id: d.id, ...d.data() })).filter(m => m.active);
+  adminShell("Monthly Chanda", `<form class="card" id="ch"><label class="fld"><span>Member</span><select id="cm">${members.map(m => `<option value="${m.id}">${esc(m.name)} ${esc(m.mobile)}</option>`).join("")}</select></label>
+    <label class="fld"><span>Month</span><input type="month" id="mo" value="${today().slice(0, 7)}" required></label><label class="fld"><span>Monthly amount</span><input type="number" id="du" min="0" required></label>
+    <label class="fld"><span>Paid now</span><input type="number" id="pa" value="0" required></label><label class="fld chk"><span>Hide name from public</span><input type="checkbox" id="hi"></label>
+    <button class="btn">Save</button> <button type="button" class="btn ghost" id="all">Set this amount for all members</button></form><div class="card" id="cl" style="margin-top:14px"></div>`, "chanda");
+  const month = () => $("#mo").value, due = () => Number($("#du").value);
+  const run = async fn => { try { if (!month() || !$("#du").value) throw new Error("Enter month and amount."); await fn(); toast("Saved successfully."); } catch (x) { toast(authErr(x), 1); } };
+  $("#ch").onsubmit = e => { e.preventDefault(); const m = members.find(x => x.id === $("#cm").value); if (m) run(() => saveChanda(m, month(), due(), Number($("#pa").value), $("#hi").checked)).then(() => $("#pa").value = 0); };
+  $("#all").onclick = () => run(async () => { if (!confirm("Set this amount for all members?")) return; for (const m of members) { const s = await getDoc(doc(db, "chanda", m.id + "_" + month())); if (!s.exists()) await saveChanda(m, month(), due(), 0); } });
+  watch(collection(db, "chanda"), l => { $("#cl").innerHTML = `<h3>All members</h3>` + tbl(["Month", "Name", "Paid", "Due", ""], byMonth(l).map(r => [r.month, esc(r.name), money(r.paid), money(owed(r)), r.paid ? `<button class="btn sm gold" data-id="${r.id}">Receipt</button>` : ""]));
+    $("#cl").onclick = e => { const r = l.find(x => x.id === e.target.dataset.id); if (r) chandaReceipt(r).catch(x => toast(x.message, 1)); }; });
+}

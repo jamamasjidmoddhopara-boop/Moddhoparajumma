@@ -48,6 +48,16 @@ service cloud.firestore {
       allow write: if has(['superadmin','chairman','treasurer']);
     }
 
+    // ---- Monthly chanda ----
+    match /chanda/{id} {
+      allow read: if has(['superadmin','chairman','treasurer']) || (signed() && resource.data.uid == request.auth.uid);
+      allow write: if has(['superadmin','chairman','treasurer']);
+    }
+    match /chandaPublic/{id} {
+      allow read: if true;
+      allow write: if has(['superadmin','chairman','treasurer']);
+    }
+
     // ---- Public-readable content ----
     match /announcements/{id} {
       allow read: if true;
